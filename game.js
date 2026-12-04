@@ -18,28 +18,22 @@ for(let j=trail.length-1;j>=0;j--){let q=trail[j];q.life-=dt; if(q.life<=0){trai
 function pointer(e,down){let r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,old=pointers.get(e.pointerId);let vx=old?clamp((x-old.x)*18,-350,350):0,vy=old?clamp((y-old.y)*18,-350,350):0;pointers.set(e.pointerId,{x,y,vx,vy});$('hint').classList.add('hide');for(let k=0;k<(reduced?2:6);k++){if(trail.length<210)trail.push({x:x+rnd(-8,8),y:y+rnd(-8,8),vx:rnd(-26,26),vy:rnd(-26,26),r:rnd(.7,2.3),life:rnd(.25,.9)})}if(down){let near=particles.filter(p=>Math.hypot(p.x-x,p.y-y)<art.w*.32);if(near.length<5)near=particles.filter(p=>p.free<=0).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y)).slice(0,9);for(let p of near){let a=Math.atan2(p.y-y,p.x-x)+rnd(-.4,.4),v=rnd(20,110)*(mode==='attract'?-1:1);p.vx+=Math.cos(a)*v;p.vy+=Math.sin(a)*v;p.free=4.5}}}
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();canvas.setPointerCapture(e.pointerId);pointer(e,true)});canvas.addEventListener('pointermove',e=>{if(pointers.has(e.pointerId)){e.preventDefault();pointer(e,false)}});for(let ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>pointers.delete(e.pointerId));
 $('mode').onclick=()=>{mode=mode==='scatter'?'attract':'scatter';$('mode').setAttribute('aria-pressed',mode==='attract');$('mode').querySelector('span').textContent=mode==='attract'?'Atrair':'Dispersar';$('status').textContent=mode==='attract'?'As partículas seguem seu dedo.':'Espalhe as partículas com um toque.'};$('flip').onclick=()=>{dir*=-1;particles.forEach(p=>{p.free=0;p.f=0;p.t=1-p.t});$('status').textContent='Fluxo invertido.';};$('reset').onclick=()=>{dir=1;resetParticles();$('hint').classList.remove('hide');$('status').textContent='Sem pressa. Sem pontuação.'};$('relax').onclick=()=>{relaxing=!relaxing;breathStart=performance.now();$('breath').hidden=!relaxing;$('relax').setAttribute('aria-pressed',relaxing)};document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>selectTheme(b.dataset.theme));$('help').onclick=()=>$('dialog').showModal();$('close').onclick=()=>$('dialog').close();
-// Ocean ambience supplied by the user, shared across all visual themes.
-const oceanAudio=new Audio(asset('ocean-waves.mp3'));
-oceanAudio.loop=true;
-oceanAudio.preload='metadata';
-let audioOn=false, starting=false;
-function setVolume(){oceanAudio.volume=Number($('volume').value)/100;}
-function syncSound(){ $('sound').setAttribute('aria-pressed',String(audioOn)); $('sound').querySelector('span').textContent=audioOn?'Som ligado':'Ativar som'; }
-async function toggleSound(){
+// Native audio, started directly by an intentional user click.
+const oceanAudio=$('oceanAudio'), soundStatus=$('audio-status');
+let starting=false;
+function setVolume(){oceanAudio.volume=Number($('volume').value)/100;oceanAudio.muted=false;}
+function syncSound(){const playing=!oceanAudio.paused&&!oceanAudio.ended;$('sound').setAttribute('aria-pressed',String(playing));$('sound').querySelector('span').textContent=playing?'Pausar som':'Ativar som';soundStatus.textContent=playing?($('volume').value==='0'?'Som ligado · volume zero':'♪ Ondas do mar tocando'):'Som desligado';}
+function toggleSound(){
   if(starting)return;
-  if(audioOn){audioOn=false;oceanAudio.pause();syncSound();return;}
-  starting=true;setVolume();
-  try{await oceanAudio.play();audioOn=true;syncSound();}
-  catch(e){audioOn=false;syncSound();$('status').textContent='Não foi possível reproduzir o áudio. Tente ativá-lo novamente.';}
-  finally{starting=false;}
+  if(!oceanAudio.paused){oceanAudio.pause();syncSound();return;}
+  if(oceanAudio.error)oceanAudio.load();
+  setVolume();starting=true;soundStatus.textContent='Carregando áudio…';
+  oceanAudio.play().then(()=>syncSound()).catch(e=>{syncSound();soundStatus.textContent=e.name==='NotAllowedError'?'Toque novamente em Ativar som.':'Áudio indisponível. Confira se a pasta assets foi enviada.';}).finally(()=>{starting=false;});
 }
 $('sound').onclick=toggleSound;
-$('volume').oninput=setVolume;
-setVolume();
-document.addEventListener('visibilitychange',()=>{
-  if(!audioOn)return;
-  if(document.hidden)oceanAudio.pause();
-  else oceanAudio.play().catch(()=>{audioOn=false;syncSound();});
-});
+$('volume').oninput=()=>{setVolume();syncSound();};
+for(const event of ['playing','pause','ended'])oceanAudio.addEventListener(event,syncSound);
+oceanAudio.addEventListener('error',()=>{syncSound();soundStatus.textContent='Erro ao carregar o MP3. Confira a pasta assets.';});
+setVolume();syncSound();
 let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('install').hidden=false});$('install').onclick=async()=>{if(installPrompt){try{await installPrompt.prompt();await installPrompt.userChoice}catch{}installPrompt=null;$('install').hidden=true}};window.addEventListener('appinstalled',()=>{$('install').hidden=true;$('status').textContent='App instalado.'});if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)&&!window.ZEN_ASSETS){navigator.serviceWorker.register('./sw.js').catch(()=>{$('status').textContent='Jogo disponível online.'})}
 resize();try{let t=localStorage.getItem('zen-theme');if(config[t])selectTheme(t)}catch{}new ResizeObserver(resize).observe(canvas);requestAnimationFrame(frame);
